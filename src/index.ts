@@ -51,7 +51,8 @@ const mcpHandler = {
 // ---------- sign-in / consent page ----------
 function page(title: string, body: string, status = 200, headers = new Headers()): Response {
   headers.set('Content-Type', 'text/html; charset=utf-8');
-  headers.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");
+  // No form-action rule: browsers apply it to the redirect back to the app after Allow, which left the page hanging.
+  headers.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");
   headers.set('X-Frame-Options', 'DENY');
   return new Response(
     `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
