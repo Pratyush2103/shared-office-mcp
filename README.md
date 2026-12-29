@@ -32,7 +32,7 @@ Eight wrong passcodes from one address lock sign-in for 15 minutes. Secrets are 
 
 Tap the button, sign in to Cloudflare and GitHub, and fill in the two secrets it asks for:
 - `OWNER_PASSCODE`: 12 or more characters. You type it when an app connects.
-- `OWNER_API_KEY`: a long random string from your password manager. API agents send it.
+- `OWNER_API_KEY`: a long random string (24+ characters) from your password manager. API agents send it.
 
 Cloudflare creates the database and key store, and the server creates its tables on first use.
 
@@ -107,7 +107,7 @@ Paste something like this into each agent's instructions:
 
 ```sh
 npm install
-cp .dev.vars.example .dev.vars      # test passcode and key
+printf 'OWNER_PASSCODE=test-passcode-123\nOWNER_API_KEY=test-api-key-abcdefghijklmnop\n' > .dev.vars
 npm run dev:db && npm run dev       # serves http://127.0.0.1:8787/mcp
 npm test                            # in another terminal: tool smoke test + full OAuth sign-in walk-through
 ```

@@ -1,2 +1,3 @@
-OWNER_PASSCODE=test-passcode-123
-OWNER_API_KEY=test-api-key-abcdefghijklmnop
+# Fill these in. Cloudflare asks for both when you deploy.
+OWNER_PASSCODE=
+OWNER_API_KEY=

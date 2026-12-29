@@ -205,8 +205,11 @@ function providerFor(origin: string): OAuthProvider<Env> {
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    if (!env.OWNER_PASSCODE || !env.OWNER_API_KEY) {
-      return new Response('Server not configured: set OWNER_PASSCODE and OWNER_API_KEY secrets.', { status: 500 });
+    if (!env.OWNER_PASSCODE || env.OWNER_PASSCODE.length < 12 || !env.OWNER_API_KEY || env.OWNER_API_KEY.length < 24) {
+      return new Response(
+        'Server not configured: set OWNER_PASSCODE (12+ characters) and OWNER_API_KEY (24+ characters) as secrets.',
+        { status: 500 }
+      );
     }
     return providerFor(originOf(request, env)).fetch(request, env, ctx);
   },
