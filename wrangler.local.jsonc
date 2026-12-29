@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "shared-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // Fill in the two ids after running the setup commands in README.md.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "shared-mcp", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ],
+  "kv_namespaces": [
+    { "binding": "OAUTH_KV", "id": "localkv" }
+  ]
+  // Secrets (set with `npx wrangler secret put NAME`, never in this file):
+  //   OWNER_PASSCODE  - what you type on the sign-in page when ChatGPT/Claude/Grok connect
+  //   OWNER_API_KEY   - bearer key for API agents (xAI API, OpenAI Responses API, Claude API)
+}

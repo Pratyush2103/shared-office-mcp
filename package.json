@@ -1,0 +1,31 @@
+{
+  "name": "shared-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "cloudflare": {
+    "bindings": {
+      "OWNER_PASSCODE": { "description": "A passcode of 12 or more characters. You type it on the sign-in page when ChatGPT, Claude or Grok connects." },
+      "OWNER_API_KEY": { "description": "A long random key (32+ characters, e.g. from your password manager) that API agents send as a Bearer token." }
+    }
+  },
+  "description": "One remote MCP server that ChatGPT, Claude and Grok agents share: notes, tasks, files and memory.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev -c wrangler.local.jsonc",
+    "dev:db": "wrangler d1 execute shared-mcp --local --file schema.sql -c wrangler.local.jsonc",
+    "typecheck": "tsc -p .",
+    "test": "node test/smoke.mjs http://127.0.0.1:8787/mcp test-api-key-abcdefghijklmnop && python3 -I test/oauth_flow.py http://127.0.0.1:8787 test-passcode-123",
+    "deploy": "wrangler deploy",
+    "backup": "wrangler d1 export shared-mcp --remote --output backup.sql"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.5.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "*",
+    "typescript": "^5",
+    "wrangler": "^4"
+  }
+}
