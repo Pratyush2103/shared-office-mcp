@@ -21,12 +21,11 @@ verifier = secrets.token_urlsafe(48)
 challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b'=').decode()
 q = urllib.parse.urlencode({'response_type': 'code', 'client_id': cid, 'redirect_uri': redirect, 'scope': 'mcp offline_access', 'state': 'xyz', 'code_challenge': challenge, 'code_challenge_method': 'S256', 'resource': prm['resource']})
 st, h, html = req('GET', '/authorize?' + q)
-cookies = '; '.join(c.split(';')[0] for c in h.get_all('Set-Cookie') or [])
-handle = html.split('name="handle" value="')[1].split('"')[0]
 print('consent page ->', st, 'shows client name:', 'ChatGPT test' in html, 'shows redirect host:', 'chatgpt.com' in html)
-form = lambda pc: urllib.parse.urlencode({'handle': handle, 'passcode': pc, 'decision': 'approve'})
-hdr = {'content-type': 'application/x-www-form-urlencoded', 'cookie': cookies, 'origin': base}
+form = lambda pc: urllib.parse.urlencode({'passcode': pc, 'decision': 'approve'})
+hdr = {'content-type': 'application/x-www-form-urlencoded', 'origin': base}  # no cookies: must still work
 st, _, _ = req('POST', '/authorize?' + q, form('wrong-pass'), hdr); print('wrong passcode ->', st)
+st, _, _ = req('POST', '/authorize?' + q, form(passcode), {**hdr, 'origin': 'https://evil.example'}); print('post from another site ->', st)
 st, h, body = req('POST', '/authorize?' + q, form(passcode), hdr)
 loc = h.get('Location', ''); print('right passcode ->', st, 'redirects to', loc.split('?')[0], body[:200] if st != 302 else '')
 code = urllib.parse.parse_qs(urllib.parse.urlparse(loc).query)['code'][0]

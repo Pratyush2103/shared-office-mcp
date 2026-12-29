@@ -1,6 +1,7 @@
 import OAuthProvider, {
   AuthorizationError,
   CimdFetchError,
+  authorizationErrorRedirect,
   type ConsentDescription,
 } from '@cloudflare/workers-oauth-provider';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
@@ -63,7 +64,7 @@ button{padding:10px 18px;font-size:16px;margin-right:8px;cursor:pointer}.warn{ba
   );
 }
 
-function consentForm(d: ConsentDescription, handle: string, error = ''): string {
+function consentForm(d: ConsentDescription, error = ''): string {
   const origin = d.clientDomain
     ? `Published by <strong>${escape(d.clientDomain)}</strong>.`
     : 'This app registered itself, so its name is not verified.';
@@ -73,17 +74,6 @@ ${d.redirectIsLoopback ? '<p class="warn"><strong>This sends access to an app on
 <p class="muted">It will be able to read and write your shared notes, tasks, files and memory.</p>
 ${error ? `<p class="err">${escape(error)}</p>` : ''}
 <form method="post">
-  <input type="hidden" name="handle" value="${escape(handle)}">
-  <label>Owner passcode<input type="password" name="passcode" autocomplete="current-password" autofocus></label>
-  <button name="decision" value="approve">Allow</button>
-  <button name="decision" value="deny">Deny</button>
-</form>`;
-}
-
-function retryForm(handle: string): string {
-  return `<h1>That passcode is wrong</h1>
-<form method="post">
-  <input type="hidden" name="handle" value="${escape(handle)}">
   <label>Owner passcode<input type="password" name="passcode" autocomplete="current-password" autofocus></label>
   <button name="decision" value="approve">Allow</button>
   <button name="decision" value="deny">Deny</button>
@@ -100,43 +90,46 @@ async function recordFailure(env: Env, ip: string) {
   await env.OAUTH_KV.put(key, String(n), { expirationTtl: 900 });
 }
 
+// The sign-in page carries the whole OAuth request in its own URL, so it works without cookies.
+// (Some browsers and app pop-ups drop the consent cookie, which caused "not started in this browser".)
 async function authorize(request: Request, env: Env & { OAUTH_PROVIDER: any }): Promise<Response> {
   const oauth = env.OAUTH_PROVIDER;
   const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
   try {
+    if (request.method !== 'GET' && request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
+    const authReq = await oauth.parseAuthRequest(request); // validates client, redirect URI, PKCE and resource from the URL
     if (request.method === 'GET') {
-      const authReq = await oauth.parseAuthRequest(request);
       const details = await oauth.describeConsent(authReq);
-      const consent = await oauth.beginConsent(authReq);
-      return page('Connect to your shared office', consentForm(details, consent.handle), 200, consent.headers);
+      return page('Connect to your shared office', consentForm(details));
     }
-    if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
 
+    // POST: the form posts back to this same URL. Refuse posts from other sites.
+    const origin = request.headers.get('Origin');
+    if (origin && origin !== new URL(request.url).origin && origin !== 'null') {
+      return page('Could not connect', '<h1>Could not connect</h1><p>Start again from your app.</p>', 403);
+    }
     const form = await request.formData();
-    const handle = String(form.get('handle') ?? '');
     if (form.get('decision') !== 'approve') {
-      const denied = await oauth.denyConsent(request, handle);
-      return new Response(null, { status: 302, headers: denied.headers });
+      return Response.redirect(authorizationErrorRedirect(authReq, 'access_denied'), 302);
     }
     if (await tooManyAttempts(env, ip)) {
       return page('Try again later', '<h1>Too many wrong passcodes</h1><p>Wait 15 minutes, then start connecting again from your app.</p>', 429);
     }
     if (!(await safeEqual(String(form.get('passcode') ?? ''), env.OWNER_PASSCODE))) {
       await recordFailure(env, ip);
-      // The handle is still unused, so show the same form again.
-      return page('Wrong passcode', retryForm(handle), 401);
+      const details = await oauth.describeConsent(authReq);
+      return page('Wrong passcode', consentForm(details, 'That passcode is wrong.'), 401);
     }
-    const approved = await oauth.approveConsent(request, handle, { scope: ['mcp', 'offline_access'] });
+    const scope = (authReq.scope as string[]).filter((s) => s === 'mcp' || s === 'offline_access');
     const { redirectTo } = await oauth.completeAuthorization({
-      request: approved.request,
+      request: authReq,
       userId: OWNER,
       metadata: { connectedAt: new Date().toISOString() },
-      scope: approved.request.scope,
+      scope: scope.length ? scope : ['mcp'],
       props: { userId: OWNER, via: 'oauth' },
       revokeExistingGrants: false, // let several apps and agents stay connected at once
     });
-    approved.headers.set('Location', redirectTo);
-    return new Response(null, { status: 302, headers: approved.headers });
+    return new Response(null, { status: 302, headers: { Location: redirectTo, 'Cache-Control': 'no-store' } });
   } catch (error) {
     if (error instanceof AuthorizationError && (error as any).redirectTo) {
       return Response.redirect((error as any).redirectTo, 302);
